@@ -1,7 +1,7 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Trash2, XCircle } from 'lucide-react';
 import { PaperPosition } from '../types/trading';
-import { formatBangkokTime, getBangkokDateKey } from '../lib/goldAnalysis';
+import { formatBangkokTime, formatThaiDate, getBangkokDateKey } from '../lib/goldAnalysis';
 
 interface PaperTradingViewProps {
   positions: PaperPosition[];
@@ -30,6 +30,32 @@ export const PaperTradingView: React.FC<PaperTradingViewProps> = ({
   const totalUnrealizedUsd = openPositions.reduce((s, p) => s + calcUnrealizedUsd(p), 0);
   const totalRealizedUsd = closedPositions.reduce((s, p) => s + (p.pnlUsd ?? 0), 0);
   const totalEquityUsd = 10000 + totalRealizedUsd + totalUnrealizedUsd;
+
+  const dailyClosedSummary = useMemo(() => {
+    const map = new Map<
+      string,
+      { count: number; wins: number; losses: number; netUsd: number }
+    >();
+    closedPositions.forEach((pos) => {
+      const tsSec = Math.floor((pos.closedAt ?? pos.openedAt) / 1000);
+      const dk = getBangkokDateKey(tsSec);
+      const curr = map.get(dk) ?? { count: 0, wins: 0, losses: 0, netUsd: 0 };
+      const pnl = pos.pnlUsd ?? 0;
+      curr.count += 1;
+      if (pnl > 0) curr.wins += 1;
+      else if (pnl < 0) curr.losses += 1;
+      curr.netUsd += pnl;
+      map.set(dk, curr);
+    });
+    return Array.from(map.entries())
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .map(([dateKey, stat]) => ({
+        dateKey,
+        displayDate: formatThaiDate(dateKey),
+        ...stat,
+        netThb: Math.round(stat.netUsd * usdThb),
+      }));
+  }, [closedPositions, usdThb]);
 
   return (
     <div className="space-y-6">
@@ -171,6 +197,58 @@ export const PaperTradingView: React.FC<PaperTradingViewProps> = ({
           </table>
         </div>
       </div>
+
+      {/* Daily Closed Paper P&L Summary */}
+      {dailyClosedSummary.length > 0 && (
+        <div className="bg-[#111827] border border-slate-800 rounded-xl overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-slate-800">
+            <h3 className="text-sm font-semibold text-slate-100">
+              สรุปกำไร-ขาดทุนรายวัน (พอร์ตจำลอง)
+            </h3>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-slate-800 text-slate-400 bg-[#0D131F]">
+                  <th className="py-2.5 px-4 font-medium">วันที่</th>
+                  <th className="py-2.5 px-4 font-medium text-right">จำนวนปิดออเดอร์</th>
+                  <th className="py-2.5 px-4 font-medium text-right">ชนะ / แพ้</th>
+                  <th className="py-2.5 px-4 font-medium text-right">กำไร/ขาดทุน ($)</th>
+                  <th className="py-2.5 px-4 font-medium text-right">กำไร/ขาดทุน (บาท)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/70">
+                {dailyClosedSummary.map((row) => (
+                  <tr key={row.dateKey} className="h-10 hover:bg-slate-800/30">
+                    <td className="px-4 font-medium text-slate-100">{row.displayDate}</td>
+                    <td className="px-4 text-right font-mono-num text-slate-300">
+                      {row.count} ออเดอร์
+                    </td>
+                    <td className="px-4 text-right font-mono-num text-slate-300">
+                      ชนะ {row.wins} / แพ้ {row.losses}
+                    </td>
+                    <td
+                      className={`px-4 text-right font-mono-num font-semibold ${
+                        row.netUsd >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                      }`}
+                    >
+                      {row.netUsd >= 0 ? '+' : ''}${row.netUsd.toFixed(2)}
+                    </td>
+                    <td
+                      className={`px-4 text-right font-mono-num font-semibold ${
+                        row.netThb >= 0 ? 'text-emerald-300' : 'text-rose-300'
+                      }`}
+                    >
+                      {row.netThb >= 0 ? 'กำไร +' : 'ขาดทุน '}
+                      {row.netThb.toLocaleString()} บ.
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* Closed History */}
       {closedPositions.length > 0 && (

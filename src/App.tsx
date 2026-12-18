@@ -4,6 +4,7 @@ import {
   Briefcase,
   Calculator,
   CandlestickChart,
+  ClipboardList,
   Menu,
   RefreshCw,
   TrendingDown,
@@ -11,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  ActualTradeEntry,
   Candle,
   GoldPurity,
   MarketResponse,
@@ -32,10 +34,12 @@ import { TradeSignalPanel } from './components/TradeSignalPanel';
 import { DailyOptimalTable } from './components/DailyOptimalTable';
 import { PaperTradingView } from './components/PaperTradingView';
 import { ThaiGoldCalculator } from './components/ThaiGoldCalculator';
+import { DailyActualPnLView } from './components/DailyActualPnLView';
 
-type ActiveTab = 'overview' | 'daily' | 'paper' | 'calculator';
+type ActiveTab = 'overview' | 'daily' | 'pnl' | 'paper' | 'calculator';
 
 const STORAGE_KEY_POSITIONS = 'aurumpulse_paper_positions_v1';
+const STORAGE_KEY_ACTUAL_PNL = 'aurumpulse_actual_pnl_v1';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('overview');
@@ -90,6 +94,24 @@ export default function App() {
       // Ignore storage errors
     }
   }, [positions]);
+
+  // Actual Realized Daily P&L Entries
+  const [actualEntries, setActualEntries] = useState<ActualTradeEntry[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY_ACTUAL_PNL);
+      return saved ? (JSON.parse(saved) as ActualTradeEntry[]) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY_ACTUAL_PNL, JSON.stringify(actualEntries));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [actualEntries]);
 
   const fetchMarketData = useCallback(
     async (tf: Timeframe, silent = false) => {
@@ -226,6 +248,10 @@ export default function App() {
   };
 
   const openPositionsCount = positions.filter((p) => p.status === 'OPEN').length;
+  const closedPaperPositions = useMemo(
+    () => positions.filter((p) => p.status === 'CLOSED'),
+    [positions]
+  );
 
   const navItems: Array<{ id: ActiveTab; label: string; icon: React.ReactNode }> = [
     {
@@ -237,6 +263,11 @@ export default function App() {
       id: 'daily',
       label: 'จุดกำไรสูงสุดรายวัน',
       icon: <BarChart3 className="w-4 h-4 shrink-0" />,
+    },
+    {
+      id: 'pnl',
+      label: `สรุปกำไร-ขาดทุนจริง${actualEntries.length > 0 ? ` (${actualEntries.length})` : ''}`,
+      icon: <ClipboardList className="w-4 h-4 shrink-0" />,
     },
     {
       id: 'paper',
@@ -260,6 +291,7 @@ export default function App() {
   const pageTitleMap: Record<ActiveTab, string> = {
     overview: 'ตลาดทองคำ XAU/USD · วิเคราะห์กราฟและจุดทำกำไร',
     daily: 'วิเคราะห์จุดเข้าซื้อ-จุดขายที่ทำกำไรสูงสุดแต่ละวัน',
+    pnl: 'สรุปผลกำไร-ขาดทุนตามจริงในแต่ละวัน',
     paper: 'พอร์ตจำลองการเทรดทองคำ (Paper Trading)',
     calculator: 'เครื่องคำนวณราคาทองคำแท่ง 96.5% / 99.99% และกำไรสุทธิ',
   };
@@ -751,6 +783,25 @@ export default function App() {
               usdThb={usdThb}
               goldPurity={goldPurity}
               goldUnit={goldUnit}
+            />
+          )}
+
+          {/* Daily Actual Profit & Loss Tab */}
+          {activeTab === 'pnl' && (
+            <DailyActualPnLView
+              entries={actualEntries}
+              onAddEntry={(entry) => setActualEntries((prev) => [entry, ...prev])}
+              onImportPaperTrades={(imported) =>
+                setActualEntries((prev) => [...imported, ...prev])
+              }
+              onDeleteEntry={(id) =>
+                setActualEntries((prev) => prev.filter((item) => item.id !== id))
+              }
+              onClearAllEntries={() => setActualEntries([])}
+              closedPaperPositions={closedPaperPositions}
+              optimalSummaries={dailySummaries}
+              currentPrice={currentPrice}
+              usdThb={usdThb}
             />
           )}
 

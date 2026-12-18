@@ -109,3 +109,36 @@ export interface PaperPosition {
   pnlUsd?: number;
   note?: string;
 }
+
+export type TradeMarketType = 'XAUUSD' | 'THAI_965' | 'THAI_9999';
+
+export interface ActualTradeEntry {
+  id: string;
+  dateKey: string; // YYYY-MM-DD in Asia/Bangkok
+  timeStr: string; // HH:mm
+  marketType: TradeMarketType;
+  side: 'BUY' | 'SELL';
+  entryPrice: number;
+  exitPrice: number;
+  quantity: number;
+  unitLabel: string;
+  feeThb: number;
+  pnlUsd: number;
+  pnlThb: number;
+  note?: string;
+  source?: 'manual' | 'paper';
+}
+
+export interface DailyPnLSummaryRow {
+  dateKey: string;
+  displayDate: string;
+  trades: ActualTradeEntry[];
+  tradeCount: number;
+  winCount: number;
+  lossCount: number;
+  winRate: number;
+  netPnlUsd: number;
+  netPnlThb: number;
+  cumulativePnlThb: number;
+}
+
